@@ -19,11 +19,14 @@ const THEME_MOBILE = 4;
 const NUM_THEMES = 4;
 
 const ADD_RATING_BAR_TO_SHORTS = false;
+const VIDEO_CARD_SELECTOR =
+  'ytd-rich-item-renderer, yt-lockup-view-model, ytd-grid-video-renderer, ytd-video-renderer, ytm-media-item';
 
 const isDarkTheme = getComputedStyle(document.body).getPropertyValue('--yt-spec-general-background-a') === ' #181818';
 
 const THUMBNAIL_SELECTORS = [];
-THUMBNAIL_SELECTORS[THEME_MODERN] = 'a#thumbnail[href], a[href*="/watch?v="], a[href*="/shorts/"]';
+THUMBNAIL_SELECTORS[THEME_MODERN] =
+  'a#thumbnail[href], a.yt-lockup-view-model__content-image[href], a.ytLockupViewModelContentImage[href], a[href*="/watch?v="], a[href*="/shorts/"]';
 THUMBNAIL_SELECTORS[THEME_CLASSIC] = '.video-thumb:not(.yt-thumb-20):not(.yt-thumb-27):not(.yt-thumb-32):not(.yt-thumb-36):not(.yt-thumb-48):not(.yt-thumb-64), .thumb-wrapper, .pl-header-thumb';
 THUMBNAIL_SELECTORS[THEME_GAMING] = 'ytg-thumbnail:not([avatar]):not(.avatar):not(.ytg-user-avatar):not(.ytg-box-art):not(.ytg-compact-gaming-event-renderer):not(.ytg-playlist-header-renderer)';
 THUMBNAIL_SELECTORS[THEME_MOBILE] = 'a.media-item-thumbnail-container, a.compact-media-item-image, a.video-card-image';
@@ -102,9 +105,15 @@ function applyFilters() {
     return;
   }
 
-  $('ytd-rich-item-renderer').each(function () {
+  $(VIDEO_CARD_SELECTOR).each(function () {
     const container = $(this);
-    const thumbnail = container.find(THUMBNAIL_SELECTORS[curTheme] || 'a#thumbnail');
+    if (container.is('yt-lockup-view-model') && container.closest('ytd-rich-item-renderer').length) {
+      return;
+    }
+
+    const thumbnails = container.find(THUMBNAIL_SELECTORS[curTheme] || 'a#thumbnail');
+    const scoredThumbnail = container.find('[data-ytrb-score]').first();
+    const thumbnail = scoredThumbnail.length ? scoredThumbnail : thumbnails.first();
 
     if (!thumbnail.length) return;
 
@@ -112,7 +121,7 @@ function applyFilters() {
 
     if (userSettings.filterHideWatched) {
       const watchPercentage = getWatchPercentage(thumbnail);
-      if (watchPercentage > 82) {
+      if (watchPercentage > 80) {
         shouldHide = true;
       }
     }
@@ -229,6 +238,7 @@ function getThumbnailsAndIds(thumbnails) {
       } else {
         $(thumbnail).children('ytrb-bar').remove();
         $(thumbnail).removeAttr('data-ytrb-retries');
+        $(thumbnail).removeAttr('data-ytrb-score');
       }
     }
 
@@ -336,21 +346,6 @@ function getWatchPercentage(thumbnail) {
 }
 
 function addVideoMetadata(thumbnail, videoData) {
-  const container = $(thumbnail).closest(
-    '.ytd-rich-item-renderer, ' +
-    '.ytd-grid-renderer, ' +
-    '.ytd-expanded-shelf-contents-renderer, ' +
-    '.yt-horizontal-list-renderer, ' +
-    '.ytd-item-section-renderer, ' +
-    '.ytd-horizontal-card-list-renderer, ' +
-    '.ytd-playlist-video-list-renderer',
-  );
-
-  if (!container.length) {
-    console.log('[YTRB] No container found');
-    return;
-  }
-
   if (
     videoData.rating == null ||
     (videoData.likes === 0 && videoData.dislikes >= 10)
@@ -363,6 +358,25 @@ function addVideoMetadata(thumbnail, videoData) {
   if (videoData.viewCount && videoData.viewCount > 0) {
     likesPer1k = (videoData.likes / videoData.viewCount) * 1000;
     $(thumbnail).attr('data-ytrb-score', likesPer1k);
+  } else {
+    $(thumbnail).removeAttr('data-ytrb-score');
+  }
+
+  const container = $(thumbnail).closest(
+    '.ytd-rich-item-renderer, ' +
+    'yt-lockup-view-model, ' +
+    '.ytd-grid-renderer, ' +
+    '.ytd-expanded-shelf-contents-renderer, ' +
+    '.yt-horizontal-list-renderer, ' +
+    '.ytd-item-section-renderer, ' +
+    '.ytd-horizontal-card-list-renderer, ' +
+    '.ytd-playlist-video-list-renderer, ' +
+    'ytd-video-renderer',
+  );
+
+  if (!container.length) {
+    console.log('[YTRB] No container found');
+    return;
   }
 
   const watchPercentage = getWatchPercentage(thumbnail);
@@ -372,6 +386,25 @@ function addVideoMetadata(thumbnail, videoData) {
   // Remove existing metadata if any
   container.find('.ytrb-percentage').remove();
   container.find('.ytrb-percentage-separator').remove();
+  container.find('.ytrb-lockup-score-row').remove();
+
+  const lockupMetadataRow = container.find(
+    '.ytContentMetadataViewModelMetadataRow, .yt-content-metadata-view-model__metadata-row',
+  ).last();
+
+  if (lockupMetadataRow.length) {
+    lockupMetadataRow.append(metadataHtml);
+    return;
+  }
+
+  const lockupTextContainer = container.find(
+    '.ytLockupMetadataViewModelTextContainer, .yt-lockup-metadata-view-model__text-container',
+  ).last();
+
+  if (lockupTextContainer.length) {
+    lockupTextContainer.append(metadataHtml);
+    return;
+  }
 
   // Strategy 1: Try to inject into existing metadata-line or meta-block
   let metadataLine = container.find('#metadata-line').last();
