@@ -473,27 +473,24 @@ function updateColors() {
   const avg = sum / scores.length;
 
   items.forEach(({ thumbnail, score }) => {
-    const container = thumbnail.closest('ytd-rich-item-renderer, ytd-grid-video-renderer, ytm-media-item');
+    const container = thumbnail.closest('ytd-rich-item-renderer, yt-lockup-view-model, ytd-grid-video-renderer, ytm-media-item');
     const scoreSpan = container.find('.ytrb-score');
 
     if (scoreSpan.length) {
-      let bgColor = '#606060'; // Default (Average) - Dark Grey
-      let textColor = 'white';
+      const ratio = avg > 0 ? score / avg : 1;
+      let bgColor;
 
-      if (score >= avg * 1.2) {
-        bgColor = '#4CAF50'; // Green
-        textColor = 'white';
-      } else if (score <= avg * 0.8) {
-        bgColor = '#FF5252'; // Red
-        textColor = 'white';
+      if (ratio < 1) {
+        const progress = Math.max(0, Math.min(1, (ratio - 0.8) / 0.2));
+        bgColor = interpolateColor('#FF5252', '#606060', progress);
       } else {
-        bgColor = 'rgba(255, 255, 255, 0.1)';
-        textColor = 'var(--yt-spec-text-primary)';
+        const progress = Math.max(0, Math.min(1, (ratio - 1) / 0.2));
+        bgColor = interpolateColor('#606060', '#4CAF50', progress);
       }
 
       scoreSpan.css({
         'background-color': bgColor,
-        'color': textColor,
+        'color': 'white',
         'padding': '3px 8px',
         'border-radius': '4px',
         'font-weight': '550',
@@ -503,6 +500,15 @@ function updateColors() {
       });
     }
   });
+}
+
+function interpolateColor(startColor, endColor, amount) {
+  const start = startColor.match(/\w\w/g).map((channel) => parseInt(channel, 16));
+  const end = endColor.match(/\w\w/g).map((channel) => parseInt(channel, 16));
+  const channels = start.map((channel, index) =>
+    Math.round(channel + (end[index] - channel) * amount),
+  );
+  return `rgb(${channels.join(', ')})`;
 }
 
 function processNewThumbnails() {
